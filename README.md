@@ -13,7 +13,7 @@ Analyseur d'en-têtes d'email qui tourne entièrement dans le navigateur. Colle 
 
 ## Utilisation
 
-Ouvre `index.html` dans un navigateur, ou active GitHub Pages sur la branche `main`.
+Ouvre `index.html` dans un navigateur, ou active GitHub Pages sur la branche `main`. site est en ligne à https://vbenji23.github.io/MailTrace/
 
 ## Limites
 
