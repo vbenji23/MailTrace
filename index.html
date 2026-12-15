@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MailTrace</title>
+<meta name="claude:search" content="MailTrace est un analyseur d'en-têtes d'email qui tourne dans le navigateur. On colle les en-têtes bruts d'un message et l'outil reconstruit le trajet des serveurs, lit SPF, DKIM et DMARC, puis calcule un score de risque d'usurpation ou de phishing. Interface sombre façon console d'analyste, proche d'un analyseur d'en-têtes de messagerie ou d'un outil de triage de phishing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--bg2:#24152b;--line:#3a2742;--ink:#f6eef7;--mut:#b6a6bd;--rose:#ff8fa3;--dusk:#8f7aa8;--ok:#7fd6a8;--warn:#ffc46b;--bad:#ff5f7a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+h2{font-weight:600;font-size:22px;margin-bottom:14px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+button,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);cursor:pointer}
+button:hover{border-color:var(--dusk)}button:focus-visible,textarea:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-family:"Inter Tight";font-weight:600;font-size:20px}
+header nav{display:flex;gap:18px;color:var(--mut);font-size:14px}
+header nav a{color:inherit;text-decoration:none}header nav a:hover{color:var(--rose)}
+</style>
+<header><div class="wrap">
+  <div class="logo"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3" fill="none" stroke="#ff8fa3" stroke-width="2"/><path d="M3 8l11 8 11-8" fill="none" stroke="#ff8fa3" stroke-width="2"/><circle cx="22" cy="21" r="5" fill="#1a0f1f" stroke="#8f7aa8" stroke-width="2"/><path d="M25.5 24.5l2 2" stroke="#8f7aa8" stroke-width="2"/></svg>MailTrace</div>
+  <nav><a href="#analyse">Analyse</a><a href="#trajet">Trajet</a><a href="#aide">Où trouver les en-têtes</a></nav>
+</div></header>
+
+<style>
+.hero{padding:clamp(28px,5vw,56px) 0 28px}
+.hero h1{font-weight:300;font-size:clamp(32px,5vw,52px);max-width:16ch}
+.hero p{color:var(--mut);max-width:62ch;margin:14px 0 0}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;margin-top:28px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:18px}
+textarea{width:100%;min-height:300px;resize:vertical;background:#140b18;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:"JetBrains Mono",monospace;font-size:13px;line-height:1.5}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.primary{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+.primary:hover{filter:brightness(1.05)}
+.hint{font-size:13px;color:var(--mut)}
+.gauge{display:flex;flex-direction:column;align-items:center;text-align:center}
+.gauge svg{width:100%;max-width:340px;height:auto}
+#verdict{font-family:"Inter Tight";font-weight:600;font-size:clamp(26px,3.4vw,36px);margin-top:4px}
+#vsub{color:var(--mut);margin:6px 0 0;max-width:40ch}
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;margin-top:18px}
+.badge{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.badge b{display:block;font-size:13px;color:var(--mut);font-weight:400}
+.badge span{font-family:"Inter Tight";font-weight:600;font-size:20px}
+.pass{color:var(--ok)}.fail{color:var(--bad)}.soft{color:var(--warn)}.none{color:var(--mut)}
+</style>
+<section class="hero" id="analyse"><div class="wrap">
+  <h1>Ce mail vient-il vraiment de qui il prétend ?</h1>
+  <p>Colle les en-têtes bruts d'un email. MailTrace refait le trajet des serveurs, lit SPF, DKIM et DMARC, et repère les signes d'usurpation. Tout reste dans ton navigateur : rien n'est envoyé nulle part.</p>
+  <div class="grid">
+    <div class="panel">
+      <label for="raw" class="hint">En-têtes bruts (« Afficher l'original » dans ta messagerie)</label>
+      <textarea id="raw" spellcheck="false"></textarea>
+      <div class="row">
+        <button class="primary" id="go">Analyser</button>
+        <button data-s="ok">Exemple : légitime</button>
+        <button data-s="spoof">Exemple : usurpé</button>
+        <button data-s="phish">Exemple : phishing</button>
+        <button id="clear">Vider</button>
+      </div>
+      <p class="hint">Les exemples utilisent des domaines et des adresses IP fictifs.</p>
+    </div>
+    <div class="panel gauge">
+      <svg viewBox="0 0 220 130" aria-hidden="true">
+        <path d="M20 115 A90 90 0 0 1 200 115" fill="none" stroke="#3a2742" stroke-width="16" stroke-linecap="round"/>
+        <path id="arc" d="M20 115 A90 90 0 0 1 200 115" fill="none" stroke="#7fd6a8" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" style="transition:stroke-dasharray .6s"/>
+        <text id="score" x="110" y="104" text-anchor="middle" fill="#f6eef7" font-family="Inter Tight" font-weight="300" font-size="44">–</text>
+        <text x="110" y="124" text-anchor="middle" fill="#b6a6bd" font-family="Inter" font-size="11">score de risque / 100</text>
+      </svg>
+      <div id="verdict">En attente</div>
+      <p id="vsub">Colle des en-têtes ou charge un exemple pour lancer l'analyse.</p>
+      <div class="badges">
+        <div class="badge"><b>SPF</b><span id="b-spf" class="none">—</span></div>
+        <div class="badge"><b>DKIM</b><span id="b-dkim" class="none">—</span></div>
+        <div class="badge"><b>DMARC</b><span id="b-dmarc" class="none">—</span></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding:28px 0}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.find{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.find li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:7px}
+.find small{display:block;color:var(--mut)}
+.pts{font-family:"Inter Tight";font-weight:600;color:var(--rose)}
+dl{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px 14px;margin:0;padding:16px;background:var(--bg2);border:1px solid var(--line);border-radius:12px}
+dt{color:var(--mut);font-size:14px}dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:500px){dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:6px}}
+.empty{color:var(--mut);padding:14px;border:1px dashed var(--line);border-radius:12px}
+</style>
+<section><div class="wrap two">
+  <div><h2>Ce qui cloche</h2><ul class="find" id="findings"><li class="empty" style="display:block">Aucune analyse pour l'instant.</li></ul></div>
+  <div><h2>Identité déclarée</h2><dl id="ident"><dt>De</dt><dd>—</dd></dl></div>
+</div></section>
+
+<style>
+#trajet{padding:12px 0 36px}
+.hops{display:grid;gap:0;position:relative}
+.hop{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:start;padding:12px 0}
+.hop .n{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--dusk);font-family:"Inter Tight";font-weight:600;background:var(--bg);position:relative;z-index:1}
+.hop:first-child .n{border-color:var(--rose);color:var(--rose)}
+.hops::before{content:"";position:absolute;left:18px;top:24px;bottom:24px;width:2px;background:var(--line)}
+.hop .t{color:var(--mut);font-size:14px}
+.delay{font-family:"Inter Tight";font-weight:600;white-space:nowrap}
+.delay.slow{color:var(--warn)}
+.copy{margin-top:16px}
+</style>
+<section id="trajet"><div class="wrap">
+  <h2>Trajet du message, de l'expéditeur à toi</h2>
+  <div class="hops" id="hops"><div class="empty">Les en-têtes « Received » apparaîtront ici, dans l'ordre chronologique.</div></div>
+  <button class="copy" id="copy">Copier le rapport</button> <span class="hint" id="copied"></span>
+</div></section>
+
+<style>
+#aide{border-top:1px solid var(--line);padding:32px 0 48px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.cards div{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.cards b{font-family:"Inter Tight";font-size:18px;display:block;margin-bottom:4px}
+.cards p{margin:0;color:var(--mut);font-size:15px}
+footer{color:var(--mut);font-size:13px;padding:0 0 32px}
+</style>
+<section id="aide"><div class="wrap">
+  <h2>Où trouver les en-têtes bruts</h2>
+  <div class="cards">
+    <div><b>Gmail</b><p>Ouvre le mail, menu ⋮ puis « Afficher l'original ». Copie tout le bloc du haut.</p></div>
+    <div><b>Outlook</b><p>Ouvre le mail, ⋯ puis « Afficher » et « Afficher les détails du message ».</p></div>
+    <div><b>Thunderbird</b><p>Affichage, puis « Source du message » (Ctrl+U).</p></div>
+    <div><b>Les limites</b><p>MailTrace lit ce que les serveurs ont écrit. Il ne refait pas les requêtes DNS : un en-tête forgé avant ton serveur peut mentir.</p></div>
+  </div>
+</div></section>
+<footer><div class="wrap">MailTrace · projet de Benjamin · analyse 100 % locale</div></footer>
+
+<script>
+{
+const S={
+ok:`Return-Path: <factures@valoria-banque.fr>
+Received: from mx.monmail.fr (mx.monmail.fr [198.51.100.20])
+	by imap.monmail.fr with LMTP; Mon, 14 Dec 2026 09:12:08 +0100
+Received: from out-3.valoria-banque.fr (out-3.valoria-banque.fr [203.0.113.45])
+	by mx.monmail.fr with ESMTPS id 4kd8; Mon, 14 Dec 2026 09:12:06 +0100
+Received: from app-factu.interne.valoria-banque.fr (10.0.4.12)
+	by out-3.valoria-banque.fr with ESMTP; Mon, 14 Dec 2026 09:12:04 +0100
+Authentication-Results: mx.monmail.fr;
+	spf=pass smtp.mailfrom=valoria-banque.fr;
+	dkim=pass header.d=valoria-banque.fr;
+	dmarc=pass header.from=valoria-banque.fr
+From: Valoria Banque <factures@valoria-banque.fr>
+To: benjamin@monmail.fr
+Subject: Votre relevé de décembre est disponible
+Date: Mon, 14 Dec 2026 09:12:03 +0100
+Message-ID: <20261214081203.77f1@valoria-banque.fr>
+X-Mailer: Valoria Notify 3.2`,
+spoof:`Return-Path: <bounce@mass-sender.example.net>
+Received: from mx.monmail.fr (mx.monmail.fr [198.51.100.20])
+	by imap.monmail.fr with LMTP; Mon, 14 Dec 2026 22:41:50 +0100
+Received: from vps-9921.example.net (unknown [192.0.2.77])
+	by mx.monmail.fr with ESMTP id 9xq1; Mon, 14 Dec 2026 22:41:12 +0100
+Authentication-Results: mx.monmail.fr;
+	spf=softfail smtp.mailfrom=mass-sender.example.net;
+	dkim=none;
+	dmarc=fail header.from=valoria-banque.fr
+From: "Service Client Valoria" <securite@valoria-banque.fr>
+Reply-To: assistance.valoria@webmail-gratuit.example
+To: benjamin@monmail.fr
+Subject: Activité inhabituelle sur votre compte
+Date: Mon, 14 Dec 2026 22:41:10 +0100
+Message-ID: <a81f2@vps-9921.example.net>
+X-Mailer: PHPMailer 5.2.1`,
+phish:`Return-Path: <noreply@valoria-banqve.fr>
+Received: from mx.monmail.fr (mx.monmail.fr [198.51.100.20])
+	by imap.monmail.fr with LMTP; Tue, 15 Dec 2026 03:05:44 +0100
+Received: from mail.valoria-banqve.fr (mail.valoria-banqve.fr [192.0.2.140])
+	by mx.monmail.fr with ESMTP id 2bb7; Tue, 15 Dec 2026 03:02:10 +0100
+Received: from localhost (127.0.0.1)
+	by mail.valoria-banqve.fr with SMTP; Tue, 15 Dec 2026 02:41:03 +0100
+Authentication-Results: mx.monmail.fr;
+	spf=pass smtp.mailfrom=valoria-banqve.fr;
+	dkim=pass header.d=valoria-banqve.fr;
+	dmarc=pass header.from=valoria-banqve.fr
+From: "Valoria Banque <securite@valoria-banque.fr>" <noreply@valoria-banqve.fr>
+To: benjamin@monmail.fr
+Subject: URGENT : votre compte sera suspendu sous 24h, vérifiez votre identité
+Date: Tue, 15 Dec 2026 02:41:00 +0100
+Message-ID: <q19z@mail.valoria-banqve.fr>`};
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let last='';
+
+function parse(raw){
+  const lines=raw.replace(/\r/g,'').split('\n'),out=[];
+  for(const l of lines){
+    if(/^\s*$/.test(l)&&out.length)break;
+    if(/^[ \t]/.test(l)&&out.length)out[out.length-1].v+=' '+l.trim();
+    else{const m=l.match(/^([\w-]+):\s*(.*)$/);if(m)out.push({k:m[1].toLowerCase(),v:m[2]})}
+  }
+  return out;
+}
+const get=(h,k)=>(h.find(x=>x.k===k)||{}).v||'';
+const addr=s=>{const m=s.match(/<([^>]+)>/);return (m?m[1]:s).trim().toLowerCase()};
+const dom=s=>{const a=addr(s);return a.includes('@')?a.split('@').pop().replace(/[>\s]/g,''):''};
+const base=d=>d.split('.').slice(-2).join('.');
+const disp=s=>{const m=s.match(/^\s*"?([^"<]*)"?\s*</);return m?m[1].trim():''};
+function auth(h){
+  const a=h.filter(x=>x.k==='authentication-results').map(x=>x.v).join(' ').toLowerCase();
+  const f=k=>{const m=a.match(new RegExp(k+'=(\\w+)'));return m?m[1]:'absent'};
+  return {spf:f('spf'),dkim:f('dkim'),dmarc:f('dmarc')};
+}
+function hops(h){
+  return h.filter(x=>x.k==='received').map(x=>{
+    const v=x.v,from=(v.match(/from\s+(\S+)/i)||[])[1]||'?',by=(v.match(/by\s+(\S+)/i)||[])[1]||'?';
+    const ip=(v.match(/\[?(\d{1,3}(?:\.\d{1,3}){3})\]?/)||[])[1]||'';
+    const d=v.includes(';')?v.split(';').pop().trim():'',t=Date.parse(d);
+    return {from,by,ip,date:d,t:isNaN(t)?null:t};
+  }).reverse();
+}
+const priv=ip=>/^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+const looks=d=>/[0-9]/.test(d.split('.')[0])||/rn|vv|qv|banqve|paypa1|0ff|1ogin/.test(d)||/xn--/.test(d);
+
+function analyse(raw){
+  const h=parse(raw);
+  if(!h.length)return null;
+  const from=get(h,'from'),rp=get(h,'return-path'),rt=get(h,'reply-to'),mid=get(h,'message-id');
+  const fd=dom(from),rpd=dom(rp),rtd=dom(rt),md=(mid.match(/@([^>]+)/)||[])[1]||'';
+  const A=auth(h),H=hops(h),F=[];
+  const add=(lvl,pts,t,d)=>F.push({lvl,pts,t,d});
+  if(A.dmarc==='fail')add('bad',30,'DMARC en échec','Le domaine affiché dans « De » n\'autorise pas cet envoi.');
+  if(A.spf==='fail')add('bad',20,'SPF en échec','Le serveur d\'envoi n\'est pas autorisé pour ce domaine.');
+  else if(A.spf==='softfail')add('warn',12,'SPF en softfail','Serveur non autorisé, mais le domaine demande seulement de le signaler.');
+  if(A.dkim==='fail')add('bad',15,'Signature DKIM invalide','Le contenu a été modifié ou la signature est forgée.');
+  else if(A.dkim==='none'||A.dkim==='absent')add('warn',8,'Pas de signature DKIM','Rien ne prouve que le message vient du domaine affiché.');
+  if(fd&&rpd&&base(fd)!==base(rpd))add('bad',15,'Return-Path différent de l\'expéditeur',`« De » : ${fd} · rebonds vers : ${rpd}`);
+  if(rtd&&fd&&base(rtd)!==base(fd))add('bad',18,'Les réponses partent ailleurs',`Reply-To pointe vers ${rtd}, pas vers ${fd}.`);
+  const dn=disp(from);
+  if(dn.includes('@')&&dom(dn)!==fd)add('bad',20,'Adresse déguisée dans le nom affiché',`Le nom montre « ${dn} » mais l\'adresse réelle est ${addr(from)}.`);
+  if(fd&&looks(fd))add('bad',20,'Domaine sosie',`${fd} ressemble à un domaine connu avec une lettre changée.`);
+  if(md&&fd&&base(md)!==base(fd))add('warn',8,'Message-ID d\'un autre domaine',`Généré par ${md}.`);
+  const xm=get(h,'x-mailer');
+  if(/phpmailer|sendblaster|mass|bulk/i.test(xm))add('warn',8,'Logiciel d\'envoi de masse',xm);
+  const subj=get(h,'subject');
+  if(/urgent|suspendu|bloqué|vérifiez|24 ?h|immédiat|mot de passe|gagné/i.test(subj))add('warn',10,'Sujet qui met la pression',`« ${subj} »`);
+  const ext=H.find(x=>x.ip&&!priv(x.ip)&&/unknown|vps|dynamic|dsl/i.test(x.from));
+  if(ext)add('warn',8,'Serveur d\'origine douteux',`${ext.from} (${ext.ip}) sans nom propre.`);
+  for(let i=1;i<H.length;i++)if(H[i].t&&H[i-1].t&&H[i].t-H[i-1].t>10*60e3){add('warn',5,'Long délai dans le trajet',`${Math.round((H[i].t-H[i-1].t)/60e3)} min entre ${H[i-1].by} et ${H[i].by}.`);break}
+  if(!F.length)add('ok',0,'Rien de suspect','Authentification valide et identités cohérentes.');
+  const score=Math.min(100,F.reduce((s,f)=>s+f.pts,0));
+  return {h,from,rp,rt,subj,date:get(h,'date'),mid,to:get(h,'to'),A,H,F,score};
+}
+
+function render(r){
+  if(!r){$('verdict').textContent='Rien à lire';$('vsub').textContent='Aucun en-tête reconnu. Vérifie que tu as copié le bloc du haut.';return}
+  const c=r.score>=50?'#ff5f7a':r.score>=20?'#ffc46b':'#7fd6a8';
+  $('arc').setAttribute('stroke',c);$('arc').setAttribute('stroke-dasharray',`${Math.max(r.score,1)} 100`);
+  $('score').textContent=r.score;
+  $('verdict').textContent=r.score>=50?'Probablement frauduleux':r.score>=20?'À vérifier':'Semble légitime';
+  $('verdict').style.color=c;
+  $('vsub').textContent=r.score>=50?'Ne clique sur aucun lien et ne réponds pas. Signale-le.':r.score>=20?'Des signaux faibles : contacte l\'expéditeur par un autre canal.':'Les serveurs confirment l\'identité de l\'expéditeur.';
+  const cls=v=>v==='pass'?'pass':v==='fail'?'fail':v==='softfail'||v==='neutral'?'soft':'none';
+  for(const k of ['spf','dkim','dmarc']){const e=$('b-'+k);e.textContent=r.A[k];e.className=cls(r.A[k])}
+  const col={bad:'var(--bad)',warn:'var(--warn)',ok:'var(--ok)'};
+  $('findings').innerHTML=r.F.sort((a,b)=>b.pts-a.pts).map(f=>`<li><span class="dot" style="background:${col[f.lvl]}"></span><div>${esc(f.t)}<small>${esc(f.d)}</small></div><span class="pts">${f.pts?'+'+f.pts:''}</span></li>`).join('');
+  const rows=[['De',r.from],['Return-Path',r.rp],['Reply-To',r.rt||'—'],['À',r.to],['Sujet',r.subj],['Date',r.date],['Message-ID',r.mid]];
+  $('ident').innerHTML=rows.map(([k,v])=>`<dt>${k}</dt><dd class="mono">${esc(v||'—')}</dd>`).join('');
+  $('hops').innerHTML=r.H.length?r.H.map((x,i)=>{
+    const dl=i&&x.t&&r.H[i-1].t?Math.round((x.t-r.H[i-1].t)/1000):null;
+    const txt=dl==null?'':dl<60?`+${dl} s`:`+${Math.round(dl/60)} min`;
+    return `<div class="hop"><span class="n">${i+1}</span><div><div class="mono">${esc(x.from)} → ${esc(x.by)}</div><div class="t">${esc(x.ip||'IP inconnue')}${x.ip&&priv(x.ip)?' · réseau privé':''} · ${esc(x.date||'date absente')}</div></div><span class="delay${dl>600?' slow':''}">${txt}</span></div>`}).join('')
+    :'<div class="empty">Aucun en-tête « Received » trouvé.</div>';
+  last=`MailTrace — rapport\nScore : ${r.score}/100 (${$('verdict').textContent})\nSPF ${r.A.spf} · DKIM ${r.A.dkim} · DMARC ${r.A.dmarc}\nDe : ${r.from}\nSujet : ${r.subj}\n\nConstats :\n`+r.F.map(f=>`- ${f.t} : ${f.d}`).join('\n')+`\n\nTrajet :\n`+r.H.map((x,i)=>`${i+1}. ${x.from} -> ${x.by} [${x.ip}] ${x.date}`).join('\n');
+}
+
+$('go').addEventListener('click',()=>{render(analyse($('raw').value));try{localStorage.setItem('mt-raw',$('raw').value)}catch(e){}});
+document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>{$('raw').value=S[b.dataset.s];render(analyse(S[b.dataset.s]))}));
+$('clear').addEventListener('click',()=>{$('raw').value='';$('raw').focus()});
+$('copy').addEventListener('click',async()=>{if(!last){$('copied').textContent='Lance une analyse d\'abord.';return}try{await navigator.clipboard.writeText(last);$('copied').textContent='Rapport copié.'}catch(e){$('copied').textContent='Copie refusée par le navigateur.'}});
+let saved='';try{saved=localStorage.getItem('mt-raw')||''}catch(e){}
+$('raw').value=saved||S.spoof;render(analyse($('raw').value));
+}
+</script>
+</body>
+</html>
